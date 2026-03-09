@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ساعة المواقيت الإسلامية </title>
+    <style>
+        :root {
+            --gold: #d4af37;
+            --dark-blue: #0a192f;
+            --accent: #10b981;
+            --text: #f1f5f9;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background-color: #050a14;
+            background-image: url('https://www.transparenttextures.com/patterns/islamic-art.png');
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .islamic-frame {
+            background: var(--dark-blue);
+            padding: 30px;
+            border-radius: 40px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            border: 5px double var(--gold);
+            box-shadow: 0 0 30px rgba(212, 175, 55, 0.2);
+        }
+
+        .top-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: var(--gold);
+            margin-bottom: 5px;
+        }
+
+        #clock { font-size: 3.2rem; font-weight: bold; color: var(--gold); margin: 5px 0; }
+
+        /* تنسيق التاريخ المدمج */
+        .full-date-bar {
+            font-size: 0.85rem;
+            margin-bottom: 15px;
+            color: var(--text);
+            opacity: 0.9;
+            border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+            padding-bottom: 10px;
+        }
+
+        .countdown-box {
+            background: rgba(212, 175, 55, 0.1);
+            padding: 15px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+            border: 1px solid var(--gold);
+        }
+
+        #countdown { font-size: 2.4rem; color: #f59e0b; font-weight: bold; }
+
+        .prayer-list { display: grid; gap: 8px; }
+        .prayer-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 18px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+        }
+        .prayer-row.active { background: var(--gold); color: var(--dark-blue); font-weight: bold; }
+        
+        .footer { margin-top: 20px; font-size: 0.75rem; color: var(--gold); }
+        #designer-link { color: var(--gold); text-decoration: none; font-weight: bold; transition: 0.3s; }
+        #designer-link:hover { color: var(--accent); }
+    </style>
+</head>
+<body>
+
+<div class="islamic-frame">
+    <div class="top-info">
+        <span id="temp">--°C</span>
+        <span id="weather-status">جاري التحميل...</span>
+    </div>
+
+    <div id="clock">00:00:00</div>
+    
+    <div class="full-date-bar" id="full-date">
+        جاري جلب التاريخ...
+    </div>
+    
+    <div class="countdown-box">
+        <span id="next-name" style="font-size: 0.8rem;">الصلاة القادمة</span>
+        <div id="countdown">00:00:00</div>
+    </div>
+
+    <div class="prayer-list" id="prayer-list"></div>
+
+    <div class="footer">
+        تصميم وتطوير <br>
+        <a href="https://www.nagialshaikh-tech.com" target="_blank" id="designer-link">م ناجي الشيخ - 2026 م</a>
+    </div>
+</div>
+
+<script>
+    let prayerTimes = {};
+    const pNames = { 
+        Fajr: "الفجر", 
+        Sunrise: "الشروق", 
+        Dhuhr: "الظهر", 
+        Asr: "العصر", 
+        Maghrib: "المغرب", 
+        Isha: "العشاء" 
+    };
+
+    async function init() {
+        navigator.geolocation.getCurrentPosition(async pos => {
+            try {
+                const { latitude: lat, longitude: lon } = pos.coords;
+                
+                // 1. جلب المواقيت والتواريخ
+                const res = await fetch(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lon}&method=4`);
+                const data = await res.json();
+                prayerTimes = data.data.timings;
+
+                // تحديث التاريخ المدمج (ميلادي + هجري)
+                const gregDate = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+                const hijri = data.data.date.hijri;
+                document.getElementById('full-date').textContent = `${gregDate} م | ${hijri.day} ${hijri.month.ar} ${hijri.year} هـ`;
+
+                // 2. جلب الطقس
+                const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`);
+                const wData = await wRes.json();
+                document.getElementById('temp').textContent = `${Math.round(wData.current_weather.temperature)}°C`;
+                document.getElementById('weather-status').textContent = "الجو الآن";
+
+                render();
+            } catch (err) {
+                document.getElementById('next-name').textContent = "تأكد من تفعيل الموقع الجغرافي";
+            }
+        });
+    }
+
+    function render() {
+        const list = document.getElementById('prayer-list');
+        list.innerHTML = "";
+        Object.keys(pNames).forEach(id => {
+            list.innerHTML += `<div class="prayer-row" data-id="${id}">
+                <b>${prayerTimes[id]}</b>
+                <span>${pNames[id]}</span>
+            </div>`;
+        });
+    }
+
+    function update() {
+        const now = new Date();
+        document.getElementById('clock').textContent = now.toLocaleTimeString('en-GB');
+        
+        if (Object.keys(prayerTimes).length === 0) return;
+
+        let nextKey = null;
+        let minDiff = Infinity;
+
+        for (const id in pNames) {
+            const [h, m] = prayerTimes[id].split(':');
+            const pDate = new Date();
+            pDate.setHours(h, m, 0);
+
+            let diff = pDate - now;
+            if (diff < 0) {
+                pDate.setDate(pDate.getDate() + 1);
+                diff = pDate - now;
+            }
+
+            if (diff < minDiff) {
+                minDiff = diff;
+                nextKey = id;
+            }
+        }
+
+        if (nextKey) {
+            document.getElementById('next-name').textContent = `المتبقي لصلاة ${pNames[nextKey]}`;
+            const hrs = Math.floor(minDiff / 3600000);
+            const mins = Math.floor((minDiff % 3600000) / 60000);
+            const secs = Math.floor((minDiff % 60000) / 1000);
+            document.getElementById('countdown').textContent = 
+                `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+
+            document.querySelectorAll('.prayer-row').forEach(r => {
+                r.classList.toggle('active', r.dataset.id === nextKey);
+            });
+        }
+    }
+
+    init();
+    setInterval(update, 1000);
+</script>
+
+</body>
+</html>
